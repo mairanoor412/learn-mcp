@@ -1,0 +1,19 @@
+{
+	// The Worker's name. It becomes part of the public URL:
+	// https://learn-mcp-step-02.<your-subdomain>.workers.dev/mcp
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-02",
+	"main": "src/index.ts",
+	// Today's date in UTC. No nodejs_compat flag: Node.js compatibility
+	// is on by default for dates from 2026-08-04.
+	"compatibility_date": "2026-12-08",
+	"observability": {
+		"enabled": true
+	},
+	"kv_namespaces": [
+		{
+			"binding": "NOTES",
+			"id": "95db0907a51f435bbc4b3b7b2cfb9935"
+		}
+	]
+}
