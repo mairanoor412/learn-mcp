@@ -1,0 +1,20 @@
+{
+	// The Worker's name. It becomes part of the public URL:
+	// https://learn-mcp-step-03.<your-subdomain>.workers.dev/mcp
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-03",
+	"main": "src/index.ts",
+	// Today's date in UTC. No nodejs_compat flag: Node.js compatibility
+	// is on by default for dates from 2026-08-04.
+	"compatibility_date": "2026-12-09",
+	"observability": {
+		"enabled": true
+	},
+	"kv_namespaces": [
+		{
+			// Step 3 has its own KV namespace (learn-mcp-step-03-notes), so step 2 keeps its notes.
+			"binding": "NOTES",
+			"id": "b393ca632e974c689582fa6a592e5908"
+		}
+	]
+}
