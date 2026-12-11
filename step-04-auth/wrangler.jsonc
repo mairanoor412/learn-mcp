@@ -1,0 +1,35 @@
+{
+	// The Worker's name. It becomes part of the public URL:
+	// https://learn-mcp-step-04.<your-subdomain>.workers.dev/mcp
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "learn-mcp-step-04",
+	"main": "src/index.ts",
+	// Today's date in UTC. No nodejs_compat flag: Node.js compatibility
+	// is on by default for dates from 2026-08-04.
+	"compatibility_date": "2026-12-09",
+	"observability": {
+		"enabled": true
+	},
+	"vars": {
+		// This Worker's public URL. Better Auth uses it as the token issuer, and
+		// BETTER_AUTH_URL + "/mcp" is the resource every token is bound to.
+		// For `npm run dev`, .dev.vars overrides it with http://localhost:8787.
+		"BETTER_AUTH_URL": "https://learn-mcp-step-04.maira-mcp.workers.dev"
+	},
+	"kv_namespaces": [
+		{
+			// Step 4 has its own KV namespace (learn-mcp-step-04-notes), so step 3 keeps its notes.
+			"binding": "NOTES",
+			"id": "a4774b3ed2b745e0938122714dd387d6"
+		}
+	],
+	"d1_databases": [
+		{
+			// Auth data only: users, sessions, companies, members, OAuth clients, signing keys.
+			"binding": "DB",
+			"database_name": "learn-mcp-step-04-auth",
+			"database_id": "58b0da1d-719a-4fe1-b1b2-2f0b6663beda",
+			"migrations_dir": "migrations"
+		}
+	]
+}
