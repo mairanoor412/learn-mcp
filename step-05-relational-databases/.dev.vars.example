@@ -2,3 +2,10 @@
 # Generate a secret with: node -e "console.log(crypto.randomBytes(32).toString('base64'))"
 BETTER_AUTH_SECRET=replace-with-a-long-random-string
 BETTER_AUTH_URL=http://localhost:8787
+
+# Neon: your DEV branch's connection string (owner role), from the Neon console's
+# Connect dialog. It ends in ?sslmode=require. Used by `npm run dev` and `npm run db:migrate`.
+DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
+# The tests make their own database on this branch for each run, then drop it.
+# Use the dev branch's string here too, never the step-05 branch's.
+TEST_DATABASE_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require

@@ -4,13 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
-    "typecheck": "wrangler types && tsc",
+    "dev": "cf dev",
+    "typecheck": "cf workers types && tsc",
     "test": "vitest run",
-    "deploy": "wrangler deploy",
+    "deploy": "cf deploy",
     "auth:generate": "auth generate --config auth.cli.ts --output migrations/0001_better_auth.sql",
-    "db:migrate:local": "wrangler d1 migrations apply learn-mcp-step-05-auth --local",
-    "db:migrate:remote": "wrangler d1 migrations apply learn-mcp-step-05-auth --remote"
+    "db:migrate:auth:local": "cf d1 migrations apply --local",
+    "db:migrate:auth:remote": "cf d1 migrations apply",
+    "db:migrate": "node --env-file=.dev.vars scripts/migrate.ts"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.30",
@@ -19,18 +20,23 @@
     "@modelcontextprotocol/server": "2.4.0",
     "agents": "0.35.0",
     "better-auth": "1.7.30",
+    "pg": "8.23.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "2.2.0",
     "@cloudflare/vitest-plugin": "1.10.4",
     "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
     "auth": "1.7.30",
+    "cf": "1.1.0",
     "typescript": "7.0.2",
-    "vitest": "5.1.2",
-    "wrangler": "4.171.1"
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
   },
   "allowScripts": {
     "esbuild@0.28.2": true,
-    "workerd@1.20261203.1": true
+    "workerd@1.20261203.1": true,
+    "workerd@1.20261216.1": true
   }
 }
