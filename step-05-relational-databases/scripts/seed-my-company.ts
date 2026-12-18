@@ -2,7 +2,8 @@
  * Copies the demo company's sales data (org_id 'org_demo') into ONE other company,
  * so a signed-in user of that company sees realistic data in Claude and ChatGPT.
  *
- *   npm run db:seed -- <orgId>
+ *   npm run db:seed -- <orgId>          (your dev branch: DATABASE_URL)
+ *   npm run db:seed:step05 -- <orgId>   (the deployed step-05 branch: STEP05_DATABASE_URL)
  *
  * <orgId> is your company's ID from this step's sign-in database (D1), the same
  * value the server reads from your access token. This is an admin script you run
@@ -17,6 +18,7 @@
  * foreign key points inside the target company.
  */
 import pg from "pg";
+import { connectionVariable } from "./connection.ts";
 
 const DEMO_ORG = "org_demo";
 // Better Auth IDs are short letters/digits; this also keeps odd input out of logs.
@@ -101,10 +103,12 @@ export async function seedCompany(client: pg.Client, orgId: string): Promise<Rec
 }
 
 async function main(): Promise<void> {
-  const orgId = process.argv[2];
+  const args = process.argv.slice(2);
+  const orgId = args.find((a, i) => !a.startsWith("--") && args[i - 1] !== "--db");
   if (!orgId) throw new Error("Usage: npm run db:seed -- <your company's orgId>");
-  const url = process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set in .dev.vars.");
+  const variable = connectionVariable(args);
+  const url = process.env[variable];
+  if (!url) throw new Error(`${variable} is not set in .dev.vars.`);
 
   const client = new pg.Client({ connectionString: url });
   client.on("error", (error) => console.error("Postgres connection error:", error.message));

@@ -8,6 +8,8 @@
     "strict": true,
     "noEmit": true,
     "isolatedModules": true,
+    // The Node scripts import each other with ".ts" (Node needs the extension).
+    "allowImportingTsExtensions": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true
   },

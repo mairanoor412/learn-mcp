@@ -1,6 +1,6 @@
 # Step 05 notes: Relational databases and normal forms with Neon
 
-**Live MCP URL:** _not deployed yet (instruction 7)_ — `https://learn-mcp-step-05.maira-mcp.workers.dev/mcp`
+**Live MCP URL:** https://learn-mcp-step-05.maira-mcp.workers.dev/mcp (deployed 2026-12-18)
 
 ## Where the data lives
 
@@ -134,8 +134,6 @@ erDiagram
 
 ## Reflection
 
-_To write in my own words at the end of the step:_
-
-- What I learned:
-- What was hard, and how I got past it:
-- What I will learn next on my own:
+- What I learned: I learned how to design relational databases using 1NF, 2NF and 3NF, connect Neon PostgreSQL with an MCP server, and build read-only tools for business questions.
+- What was hard, and how I got past it: Setting up Neon, configuring database connections and Cloudflare secrets was challenging, but I completed it step by step with guidance and testing.
+- What I will learn next on my own: Next, I want to learn more about SQL queries, database design, and building secure AI agents that can solve real business problems.

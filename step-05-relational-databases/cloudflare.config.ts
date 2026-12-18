@@ -31,9 +31,9 @@ export default defineConfig({
 			// The Neon connection string for this step's business database (sales data).
 			DATABASE_URL: bindings.secret(),
 			// Auth data only: users, sessions, companies, members, OAuth clients, signing keys.
-			// No `id` yet on purpose: step 05 gets its own database (learn-mcp-step-05-auth),
-			// and its ID goes here once it is created, so nothing can touch step 04's.
+			// Step 05's own database, so nothing here can touch step 04's sign-ins.
 			DB: bindings.d1({
+				id: "0eff5e45-6504-450e-9d24-940d409744d3",
 				name: "learn-mcp-step-05-auth",
 			}),
 		},

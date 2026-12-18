@@ -12,7 +12,9 @@
     "db:migrate:auth:local": "cf d1 migrations apply --local",
     "db:migrate:auth:remote": "cf d1 migrations apply",
     "db:migrate": "node --env-file=.dev.vars scripts/migrate.ts",
-    "db:seed": "node --env-file=.dev.vars scripts/seed-my-company.ts"
+    "db:seed": "node --env-file=.dev.vars scripts/seed-my-company.ts",
+    "db:migrate:step05": "node --env-file=.dev.vars scripts/migrate.ts --db STEP05_DATABASE_URL",
+    "db:seed:step05": "node --env-file=.dev.vars scripts/seed-my-company.ts --db STEP05_DATABASE_URL"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.30",

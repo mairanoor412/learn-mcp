@@ -2,7 +2,8 @@
  * Applies the numbered SQL files in db/migrations/ to a Neon Postgres database,
  * once each and in order, and records which ones ran.
  *
- *   npm run db:migrate        (reads DATABASE_URL from .dev.vars)
+ *   npm run db:migrate          (your dev branch: DATABASE_URL in .dev.vars)
+ *   npm run db:migrate:step05   (the deployed step-05 branch: STEP05_DATABASE_URL)
  *
  * Point DATABASE_URL at the branch you mean: your dev branch while you try a
  * design, the step-05 branch before you deploy. Every branch that runs the
@@ -22,6 +23,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import pg from "pg";
+import { connectionVariable } from "./connection.ts";
 
 const MIGRATIONS_DIR = join(import.meta.dirname, "..", "db", "migrations");
 const FILE_NAME = /^\d{4}_[a-z0-9_]+\.sql$/;
@@ -100,11 +102,10 @@ export async function runMigrations(client: pg.Client, dir: string = MIGRATIONS_
 }
 
 async function main(): Promise<void> {
-  const url = process.env.DATABASE_URL;
+  const variable = connectionVariable(process.argv.slice(2));
+  const url = process.env[variable];
   if (!url) {
-    throw new Error(
-      "DATABASE_URL is not set. Paste your Neon branch's connection string into .dev.vars as DATABASE_URL=...",
-    );
+    throw new Error(`${variable} is not set. Paste the Neon branch's connection string into .dev.vars as ${variable}=...`);
   }
 
   const client = new pg.Client({ connectionString: url });
