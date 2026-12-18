@@ -5,7 +5,7 @@ import { addMember, callTool, claimsOf, connect, mcpRequest, rpc } from "./helpe
 
 describe("protecting /mcp", () => {
   it("answers 401 with discovery info when there is no token", async () => {
-    const response = await exports.default.fetch(mcpRequest(undefined, "tools/list"));
+    const response = await exports.default!.fetch(mcpRequest(undefined, "tools/list"));
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toContain(
       'resource_metadata="http://localhost/.well-known/oauth-protected-resource/mcp"',
@@ -13,16 +13,16 @@ describe("protecting /mcp", () => {
   });
 
   it("answers 401 for a made-up token", async () => {
-    const response = await exports.default.fetch(mcpRequest("not-a-real-token", "tools/list"));
+    const response = await exports.default!.fetch(mcpRequest("not-a-real-token", "tools/list"));
     expect(response.status).toBe(401);
   });
 
   it("publishes the metadata clients read after a 401", async () => {
-    const resource = await (await exports.default.fetch("http://localhost/.well-known/oauth-protected-resource/mcp")).json<any>();
+    const resource = await (await exports.default!.fetch("http://localhost/.well-known/oauth-protected-resource/mcp")).json<any>();
     expect(resource.resource).toBe("http://localhost/mcp");
     expect(resource.authorization_servers).toEqual(["http://localhost/api/auth"]);
 
-    const server = await (await exports.default.fetch("http://localhost/.well-known/oauth-authorization-server/api/auth")).json<any>();
+    const server = await (await exports.default!.fetch("http://localhost/.well-known/oauth-authorization-server/api/auth")).json<any>();
     expect(server.client_id_metadata_document_supported).toBe(true); // CIMD, preferred
     expect(server.registration_endpoint).toBe("http://localhost/api/auth/oauth2/register"); // DCR fallback
     expect(server.code_challenge_methods_supported).toEqual(["S256"]); // PKCE
@@ -45,32 +45,13 @@ describe("identity in tools", () => {
     expect(claims.aud).toContain("http://localhost/mcp"); // bound to this server
   });
 
-  it("does not let one user read, list or delete another user's note", async () => {
-    const created = await callTool(alice, "create_note", { title: "Alice's secret", body: "Only Alice sees this." });
-    const id = created.structuredContent!.id as string;
-
-    const read = await callTool(bob, "get_note", { id });
-    expect(read.isError).toBe(true);
-
-    const listed = await callTool(bob, "list_notes", {});
-    expect((listed.structuredContent!.notes as { id: string }[]).map((n) => n.id)).not.toContain(id);
-
-    const resource = await rpc(bob, "resources/read", { uri: `note://${id}` });
-    expect(resource.error).toBeDefined();
-
-    const deleted = await callTool(bob, "delete_note", { id });
-    expect(deleted.isError).toBe(true);
-
-    // Still there for Alice.
-    const mine = await callTool(alice, "get_note", { id });
-    expect(mine.structuredContent!.body).toBe("Only Alice sees this.");
-  });
-
-  it("keeps notes under org:<orgId>:user:<userId>:note:<noteId> in KV", async () => {
-    const created = await callTool(alice, "create_note", { title: "Key check", body: "x" });
-    const { org_id, sub } = claimsOf(alice);
-    const raw = await env.NOTES.get(`org:${org_id}:user:${sub}:note:${created.structuredContent!.id}`);
-    expect(raw).not.toBeNull();
+  it("offers the step 5 sales tools, and no notes tools any more", async () => {
+    const listed = await rpc(alice, "tools/list");
+    const names = (listed.result.tools as { name: string; annotations?: { readOnlyHint?: boolean } }[]).map((t) => t.name).sort();
+    expect(names).toEqual(["answer_business_question", "compare_designs", "describe_schema", "list_company_members"]);
+    for (const tool of listed.result.tools as { annotations?: { readOnlyHint?: boolean } }[]) {
+      expect(tool.annotations?.readOnlyHint).toBe(true);
+    }
   });
 
   it("lets an admin list company members", async () => {
@@ -93,7 +74,7 @@ describe("roles and companies", () => {
   });
 
   it("puts the company picked at connect time in the token", async () => {
-    const result = await callTool(carolInDan, "list_notes", {});
+    const result = await callTool(carolInDan, "describe_schema", {});
     expect(result.isError).toBeFalsy();
     const danOrg = await env.DB.prepare(`SELECT id FROM organization WHERE name = ?`).bind("Dan's company").first<{ id: string }>();
     expect(claimsOf(carolInDan).org_id).toBe(danOrg!.id);
@@ -119,7 +100,7 @@ describe("roles and companies", () => {
       `DELETE FROM member WHERE userId = (SELECT id FROM "user" WHERE email = 'carol@example.com')
          AND organizationId = (SELECT id FROM organization WHERE name = "Dan's company")`,
     ).run();
-    const response = await exports.default.fetch(mcpRequest(carolInDan, "tools/list"));
+    const response = await exports.default!.fetch(mcpRequest(carolInDan, "tools/list"));
     expect(response.status).toBe(403);
   });
 });

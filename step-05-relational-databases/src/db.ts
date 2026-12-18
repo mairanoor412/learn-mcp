@@ -26,7 +26,10 @@ export async function withDb<T>(work: (client: Client) => Promise<T>): Promise<T
   // whole request. With it, the problem is logged and the query that was
   // running rejects normally, so the tool can return a clear, recoverable error.
   // Only the message is logged: never the connection string.
+  let closing = false;
   client.on("error", (error) => {
+    // Closing the socket ourselves can also raise "socket has been closed": not a problem.
+    if (closing) return;
     console.error("Postgres connection error", { message: error.message });
   });
 
@@ -35,6 +38,7 @@ export async function withDb<T>(work: (client: Client) => Promise<T>): Promise<T
     return await work(client);
   } finally {
     // Always close, even when the work failed, so connections never pile up.
+    closing = true;
     await client.end().catch((error: Error) => {
       console.error("Postgres close error", { message: error.message });
     });

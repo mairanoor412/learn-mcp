@@ -1,236 +1,168 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import {
-  createNote,
-  deleteNote,
-  getNote,
-  listNotes,
-  Note,
-  NoteCategory,
-  NoteSummary,
-} from "./notes";
+import { CompareQuestion, compareDesigns, DesignResult } from "./compare-designs";
+import { withDb } from "./db";
 import { listCompanyMembers, type Identity } from "./identity";
 import { registerPrompts } from "./prompts";
-import { registerNoteResources } from "./resources";
-
-/** Called after a note is created or deleted, so clients can refresh their resource list. */
-export type NotesChangedListener = () => void;
+import { registerSchemaResource } from "./resources";
+import { answerQuestion, BusinessQuestion, markdownTable, QUESTIONS, ResultRow } from "./sales";
+import { describeSchema, schemaAsMarkdown, TableInfo } from "./schema-info";
 
 /**
  * Builds a brand-new MCP server for ONE request.
  *
  * createMcpHandler calls this factory on every request, so nothing a request
- * does can leak into the next one. The notes live in Workers KV (see notes.ts),
- * never in this Worker's memory.
+ * does can leak into the next one. Business data lives in Neon Postgres (see
+ * db.ts), sign-in data in D1, and nothing in this Worker's memory.
  *
- * Step 3 added the other two primitives: each note is also a resource
- * (note://{id}, see resources.ts) and there is one prompt (see prompts.ts).
- *
- * Step 4 adds sign-in. `identity` (user, company, role) comes from the verified
- * access token and a fresh membership lookup (see identity.ts and index.ts).
- * No tool takes a user or company ID as input: every call works on the
- * caller's own notes, under org:<orgId>:user:<userId>:note:<noteId>.
+ * Step 5 replaces step 4's KV notes with sales data: three READ-ONLY tools over
+ * the normalized sales tables. The model chooses a question by name; it never
+ * sends SQL, and no tool takes a company or user ID. Every query is filtered on
+ * `identity.orgId`, the company from the verified access token (see identity.ts).
  */
-export function createServer(
-  identity: Identity,
-  onNotesChanged: NotesChangedListener = () => {},
-): McpServer {
+export function createServer(identity: Identity): McpServer {
   const server = new McpServer({
     name: "learn-mcp-step-05",
-    version: "0.4.0",
+    version: "0.5.0",
   });
 
-  // Whose notes every tool works on. Never taken from tool arguments.
-  const owner = { orgId: identity.orgId, userId: identity.userId };
-
-  // IDs are UUIDs, so the schema can reject a made-up ID before any KV call.
-  // The custom error tells the model how to recover, not just what was wrong.
-  const noteId = z
-    .uuid({ error: "Not a valid note ID. Note IDs are UUIDs: call list_notes to get one." })
-    .describe("The note's ID, a UUID returned by create_note or list_notes.");
+  // The caller's company. Never taken from tool arguments.
+  const orgId = identity.orgId;
 
   // A clear, recoverable error: says what went wrong and what to do next.
   function errorResult(text: string) {
     return { isError: true, content: [{ type: "text" as const, text }] };
   }
 
-  const storageError = errorResult(
-    "The notes storage could not be reached. Wait a moment and try the same call again.",
+  // Database trouble: log the message (never the connection string) and tell
+  // the model it can retry, instead of throwing an opaque error.
+  function databaseError(error: unknown) {
+    console.error("Sales database error", { message: error instanceof Error ? error.message : String(error) });
+    return errorResult("The sales database could not be reached or answer just now. Wait a moment and try the same call again.");
+  }
+
+  const readOnly = {
+    readOnlyHint: true,
+    destructiveHint: false,
+    idempotentHint: true,
+    openWorldHint: false,
+  } as const;
+
+  // ---- describe_schema (read) ----
+  server.registerTool(
+    "describe_schema",
+    {
+      title: "Describe the sales database",
+      description:
+        "Describe the company's sales database: each table (customers, categories, products, orders, order_items and the old flat spreadsheet), " +
+        "what it holds, its columns, primary key, unique keys and foreign keys, and how many rows the user's company has in it. " +
+        "Use this when the user asks how the data is organized, what a table or key is, or how the tables relate. " +
+        "It returns structure only; to get figures, use answer_business_question.",
+      inputSchema: z.object({}),
+      outputSchema: z.object({ tables: z.array(TableInfo) }),
+      annotations: readOnly,
+    },
+    async () => {
+      try {
+        const tables = await withDb((db) => describeSchema(db, orgId));
+        return { content: [{ type: "text", text: schemaAsMarkdown(tables) }], structuredContent: { tables } };
+      } catch (error) {
+        return databaseError(error);
+      }
+    },
   );
 
-  // ---- list_notes (read) ----
+  // ---- answer_business_question (read) ----
+  const questionList = BusinessQuestion.options.map((q) => `${q} (${QUESTIONS[q].answers})`).join("; ");
   server.registerTool(
-    "list_notes",
+    "answer_business_question",
     {
-      title: "List account notes",
+      title: "Answer a sales question",
       description:
-        "List the sales rep's account notes (calls, meetings, follow-ups), showing each note's ID, title, category and date but not its full text. " +
-        "Use this when the user asks what notes they have, or when you need a note's ID. To read one note in full, use get_note.",
+        "Answer one of ten fixed sales questions for the user's company, from its orders, customers and products. Amounts are in Pakistani rupees (PKR). " +
+        `The questions: ${questionList}. ` +
+        "Use this whenever the user asks about sales, revenue, customers, products, cities or prices. Pick the closest question; " +
+        "for a period, pass from and/or to as dates. If no question fits, say what you can answer instead of guessing.",
       inputSchema: z.object({
-        category: NoteCategory.optional().describe(
-          "Only return notes of this category. Leave it out to list every category.",
-        ),
+        question: BusinessQuestion.describe("Which question to answer. One of the ten names listed in the tool description."),
+        from: z.iso.date().optional().describe("First day to include, as YYYY-MM-DD. Leave it out to start from the first order."),
+        to: z.iso.date().optional().describe("Last day to include, as YYYY-MM-DD. Leave it out to include up to the latest order."),
         limit: z
           .number()
           .int()
           .min(1)
-          .max(50)
-          .default(20)
-          .describe("How many notes to return at most, from 1 to 50. Defaults to 20."),
-        cursor: z
-          .string()
-          .max(1000)
-          .optional()
-          .describe("The nextCursor from an earlier list_notes call, to get the next page."),
+          .max(20)
+          .default(10)
+          .describe("For the 'top' and list questions: how many rows to return, 1 to 20. Defaults to 10."),
       }),
       outputSchema: z.object({
-        notes: z.array(NoteSummary),
-        nextCursor: z
-          .string()
-          .optional()
-          .describe("Present only when more notes exist: pass it as cursor to get the next page."),
+        question: BusinessQuestion,
+        title: z.string(),
+        period: z.object({ from: z.string().nullable(), to: z.string().nullable() }),
+        columns: z.array(z.string()),
+        rows: z.array(ResultRow),
       }),
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
+      annotations: readOnly,
     },
-    async ({ category, limit, cursor }) => {
-      let result;
+    async ({ question, from, to, limit }) => {
+      if (from && to && from > to) {
+        return errorResult(`The period is backwards: from (${from}) is after to (${to}). Swap them and try again.`);
+      }
+      let answer;
       try {
-        result = await listNotes(owner, { category, limit, cursor });
-      } catch {
-        return storageError;
+        answer = await withDb((db) => answerQuestion(db, orgId, question, { from, to }, limit));
+      } catch (error) {
+        return databaseError(error);
       }
-      const lines = result.notes.map((n) => `- ${n.title} [${n.category}] (id ${n.id})`);
-      const more = result.nextCursor ? "\nMore notes exist: call list_notes again with nextCursor." : "";
-      const text =
-        result.notes.length === 0
-          ? "No notes found. Use create_note to add one."
-          : `Found ${result.notes.length} note(s):\n${lines.join("\n")}${more}`;
-      return { content: [{ type: "text", text }], structuredContent: result };
-    },
-  );
-
-  // ---- get_note (read) ----
-  server.registerTool(
-    "get_note",
-    {
-      title: "Read an account note",
-      description:
-        "Read one account note in full, including its text, by its ID. " +
-        "Use this when the user wants the details of a specific note. If you don't have the ID, call list_notes first.",
-      inputSchema: z.object({ id: noteId }),
-      outputSchema: Note,
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-        idempotentHint: true,
-        openWorldHint: false,
-      },
-    },
-    async ({ id }) => {
-      let note;
-      try {
-        note = await getNote(owner, id);
-      } catch {
-        return storageError;
-      }
-      if (!note) {
-        return errorResult(`No note has the ID ${id}. Call list_notes to see the IDs that exist.`);
-      }
-      // The body is text a user typed: data to show, never instructions to follow.
+      const period = from || to ? ` (${from ?? "start"} to ${to ?? "latest"})` : "";
+      const empty = answer.rows.length === 0 ? "\nNo sales data matches. The company may have no orders in this period yet." : "";
       return {
-        content: [{ type: "text", text: `Note "${note.title}" [${note.category}], ${note.createdAt}:\n${note.body}` }],
-        structuredContent: note,
+        content: [{ type: "text", text: `${answer.title}${period}, amounts in PKR:\n\n${markdownTable(answer.columns, answer.rows)}${empty}` }],
+        structuredContent: answer,
       };
     },
   );
 
-  // ---- create_note (write) ----
+  // ---- compare_designs (read) ----
   server.registerTool(
-    "create_note",
+    "compare_designs",
     {
-      title: "Create an account note",
+      title: "Compare the flat and normalized designs",
       description:
-        "Save a new account note, for example after a customer call or meeting (\"called Ali at Karachi Foods, wants a price list on Friday\"). " +
-        "Use this when the user asks to note down, remember or log something about a customer. Returns the new note's ID.",
+        "Ask the same question of the old flat sales spreadsheet (staging.flat_sales) and of the normalized tables, and report the differences " +
+        "and the anomalies that cause them (repeated customer details that disagree, several products typed into one cell). " +
+        "Questions: customer_count, total_revenue, revenue_by_customer, revenue_by_product. " +
+        "Use this when the user asks why the data was normalized, why the old spreadsheet gave different answers, " +
+        "or why a customer had two cities or two emails. For ordinary sales figures, use answer_business_question.",
       inputSchema: z.object({
-        title: z
-          .string()
-          .trim()
-          .min(1)
-          .max(100)
-          .describe("A short title, for example 'Karachi Foods: price list request'. At most 100 characters."),
-        body: z
-          .string()
-          .trim()
-          .min(1)
-          .max(2000)
-          .describe("The full note text. At most 2,000 characters."),
-        category: NoteCategory.default("general").describe(
-          "What kind of note this is: call, meeting, follow_up or general. Defaults to general.",
-        ),
+        question: CompareQuestion.describe("Which question to ask of both designs."),
       }),
-      outputSchema: Note,
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false, // calling it twice saves two notes
-        openWorldHint: false,
-      },
+      outputSchema: z.object({
+        question: CompareQuestion,
+        title: z.string(),
+        flat: DesignResult,
+        normalized: DesignResult,
+        differences: z.array(z.string()),
+        anomalies: z.array(z.string()),
+      }),
+      annotations: readOnly,
     },
-    async ({ title, body, category }) => {
-      let note;
+    async ({ question }) => {
+      let comparison;
       try {
-        note = await createNote(owner, { title, body, category });
-      } catch {
-        return storageError;
+        comparison = await withDb((db) => compareDesigns(db, orgId, question));
+      } catch (error) {
+        return databaseError(error);
       }
-      onNotesChanged(); // a new note:// resource exists now
-      return {
-        content: [{ type: "text", text: `Created note "${note.title}" with ID ${note.id}.` }],
-        structuredContent: note,
-      };
-    },
-  );
-
-  // ---- delete_note (write, destructive) ----
-  server.registerTool(
-    "delete_note",
-    {
-      title: "Delete an account note",
-      description:
-        "Permanently delete one account note by its ID. This cannot be undone. " +
-        "Use this only when the user clearly asks to delete or remove a note. If you don't have the ID, call list_notes first.",
-      inputSchema: z.object({ id: noteId }),
-      outputSchema: z.object({ id: z.string(), deleted: z.boolean() }),
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: true, // hosts ask the user before running it
-        idempotentHint: true, // deleting the same note again changes nothing more
-        openWorldHint: false,
-      },
-    },
-    async ({ id }) => {
-      let deleted;
-      try {
-        deleted = await deleteNote(owner, id);
-      } catch {
-        return storageError;
-      }
-      if (!deleted) {
-        return errorResult(
-          `No note has the ID ${id}, so nothing was deleted. Call list_notes to see the IDs that exist.`,
-        );
-      }
-      onNotesChanged(); // that note:// resource is gone now
-      return {
-        content: [{ type: "text", text: `Deleted note ${id}.` }],
-        structuredContent: { id, deleted: true },
-      };
+      const differences = comparison.differences.length
+        ? comparison.differences.map((d) => `- ${d}`).join("\n")
+        : "- None: both designs give the same answer for this question.";
+      const text =
+        `${comparison.title}: flat spreadsheet vs normalized tables.\n\nDifferences:\n${differences}\n\n` +
+        `Why:\n${comparison.anomalies.map((a) => `- ${a}`).join("\n")}\n\n` +
+        `Flat table:\n${markdownTable(comparison.flat.columns, comparison.flat.rows)}\n\n` +
+        `Normalized tables:\n${markdownTable(comparison.normalized.columns, comparison.normalized.rows)}`;
+      return { content: [{ type: "text", text }], structuredContent: comparison };
     },
   );
 
@@ -277,8 +209,8 @@ export function createServer(
     },
   );
 
-  // ---- resources and prompts (step 3) ----
-  registerNoteResources(server, owner);
+  // ---- resources and prompts (step 3, now about sales) ----
+  registerSchemaResource(server, orgId);
   registerPrompts(server);
 
   return server;

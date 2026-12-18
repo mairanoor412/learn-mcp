@@ -15,7 +15,7 @@ const mcpHandler = createMcpHandler(
   ({ authInfo }) => {
     const identity = identityFromAuthInfo(authInfo);
     if (!identity) throw new Error("MCP request reached the server without a verified identity.");
-    return createServer(identity, () => mcpHandler.notify.resourcesChanged());
+    return createServer(identity);
   },
   { route: "/mcp" },
 );

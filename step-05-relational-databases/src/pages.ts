@@ -51,7 +51,7 @@ function page(title: string, body: string, script: string): Response {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · Stockroom notes</title>
+<title>${title} · Stockroom sales</title>
 <style>
   :root { color-scheme: light dark; font-family: system-ui, sans-serif; }
   /* "label { display: block }" below would otherwise beat the hidden attribute. */
@@ -87,8 +87,8 @@ ${body}
 export function signInPage(): Response {
   return page(
     "Sign in",
-    `<h1>Sign in to Stockroom notes</h1>
-<p class="muted">An AI app (Claude or ChatGPT) wants to use your notes. Sign in, or create an account if this is your first time.</p>
+    `<h1>Sign in to Stockroom sales</h1>
+<p class="muted">An AI app (Claude or ChatGPT) wants to use your company's sales data. Sign in, or create an account if this is your first time.</p>
 <form id="form">
   <label id="name-label" hidden>Your name <input id="name" autocomplete="name"></label>
   <label>Email <input id="email" type="email" required autocomplete="email"></label>
@@ -123,10 +123,10 @@ document.getElementById("form").onsubmit = async (event) => {
 export function consentPage(): Response {
   return page(
     "Allow access",
-    `<h1>Allow access to your notes?</h1>
-<p>This app wants to use your Stockroom notes:</p>
+    `<h1>Allow access to your sales data?</h1>
+<p>This app wants to use your company's Stockroom sales data:</p>
 <p><code id="client"></code></p>
-<p class="muted">It will be able to list, read, create and delete <strong>your own</strong> notes in the company you chose. You can disconnect it at any time from the app's connector settings.</p>
+<p class="muted">It will be able to <strong>read</strong> the sales data (customers, products and orders) of the company you chose. It cannot change anything. You can disconnect it at any time from the app's connector settings.</p>
 <p class="muted">Requested access: <span id="scope"></span></p>
 <button id="allow">Allow</button> <button id="deny">Deny</button>`,
     `
@@ -146,7 +146,7 @@ export function chooseCompanyPage(): Response {
   return page(
     "Choose a company",
     `<h1>Which company is this connection for?</h1>
-<p class="muted">You belong to more than one company. The AI app will only see your notes in the company you choose here. To switch later, disconnect and connect again.</p>
+<p class="muted">You belong to more than one company. The AI app will only see the sales data of the company you choose here. To switch later, disconnect and connect again.</p>
 <ul id="companies"><li>Loading…</li></ul>`,
     `
 async function load() {

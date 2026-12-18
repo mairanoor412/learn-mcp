@@ -14,7 +14,7 @@ import { fetchClientMetadataResource } from "./cimd-fetch";
  * - Resource server (/mcp): accepts a request only with a valid token.
  *
  * Users, sessions, companies, members, OAuth clients and signing keys live in
- * D1 (env.DB). D1 holds auth data only; the notes stay in Workers KV.
+ * D1 (env.DB). D1 holds auth data only; the sales data lives in Neon Postgres.
  */
 
 export type AuthConfig = {

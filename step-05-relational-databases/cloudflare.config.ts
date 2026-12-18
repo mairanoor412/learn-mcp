@@ -36,12 +36,6 @@ export default defineConfig({
 			DB: bindings.d1({
 				name: "learn-mcp-step-05-auth",
 			}),
-			// The KV notes from step 4. TEMPORARY: still step 04's namespace. Instruction 6
-			// replaces the notes tools with sales data and removes this binding, before
-			// this step is ever deployed.
-			NOTES: bindings.kv({
-				id: "a4774b3ed2b745e0938122714dd387d6",
-			}),
 		},
 	},
 });

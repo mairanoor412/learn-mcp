@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "cf dev",
-    "typecheck": "cf workers types && tsc",
+    "typecheck": "cf workers types && tsc && tsc -p test",
     "test": "vitest run",
     "deploy": "cf deploy",
     "auth:generate": "auth generate --config auth.cli.ts --output migrations/0001_better_auth.sql",

@@ -3,7 +3,7 @@ import { expect } from "vitest";
 
 /**
  * Test helpers: a real OAuth sign-in against the Worker, then MCP calls with
- * the token. Nothing is mocked: the same Better Auth, D1 and KV code runs as in
+ * the token. Nothing is mocked: the same Better Auth, D1 and Postgres code runs as in
  * production, inside the Workers runtime.
  */
 
@@ -25,7 +25,7 @@ function keepCookies(jar: Map<string, string>, response: Response): void {
 }
 
 async function call(jar: Map<string, string>, path: string, init: RequestInit = {}): Promise<Response> {
-  const response = await exports.default.fetch(
+  const response = await exports.default!.fetch(
     new Request(BASE + path, {
       redirect: "manual",
       ...init,
@@ -174,7 +174,7 @@ export function mcpRequest(token: string | undefined, method: string, params: Re
 }
 
 export async function rpc(token: string, method: string, params: Record<string, unknown> = {}) {
-  const response = await exports.default.fetch(mcpRequest(token, method, params));
+  const response = await exports.default!.fetch(mcpRequest(token, method, params));
   expect(response.status).toBe(200);
   return (await response.json()) as { result?: any; error?: { code: number; message: string } };
 }
